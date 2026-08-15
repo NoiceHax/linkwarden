@@ -8,6 +8,7 @@ import {
 } from "@linkwarden/lib/schemaValidation";
 import { hasPassedLimit } from "@linkwarden/lib/verifyCapacity";
 import { isUrlSafeForServerSideFetch } from "@linkwarden/lib/ssrf";
+import { normalizeUrlForDuplicateCheck } from "@linkwarden/lib/normalizeUrl";
 
 export default async function postLink(
   body: PostLinkSchemaType,
@@ -44,20 +45,41 @@ export default async function postLink(
     },
   });
 
-  if (user?.preventDuplicateLinks) {
-    const url = link.url?.trim().replace(/\/+$/, ""); // trim and remove trailing slashes from the URL
-    const hasWwwPrefix = url?.includes(`://www.`);
-    const urlWithoutWww = hasWwwPrefix ? url?.replace(`://www.`, "://") : url;
-    const urlWithWww = hasWwwPrefix ? url : url?.replace("://", `://www.`);
+  if (user?.preventDuplicateLinks && link.url) {
+    const POSTGRES_IS_ENABLED =
+      process.env.DATABASE_URL?.startsWith("postgresql");
 
-    const existingLink = await prisma.link.findFirst({
+    const url = link.url.trim().replace(/\/+$/, ""); // trim and remove trailing slashes from the URL
+    const hasWwwPrefix = url.includes(`://www.`);
+    const urlWithoutWww = hasWwwPrefix ? url.replace(`://www.`, "://") : url;
+    const urlWithWww = hasWwwPrefix ? url : url.replace("://", `://www.`);
+
+    // Cheap pre-filter, it ignores casing so hosts like Example.com are picked
+    // up as well. Paths are case sensitive though, so the rows it returns are
+    // compared again below.
+    const candidates = await prisma.link.findMany({
       where: {
-        OR: [{ url: urlWithWww }, { url: urlWithoutWww }],
+        OR: [urlWithWww, urlWithoutWww].flatMap((variant) =>
+          [variant, `${variant}/`].map((value) => ({
+            url: {
+              equals: value,
+              mode: POSTGRES_IS_ENABLED ? ("insensitive" as const) : undefined,
+            },
+          }))
+        ),
         collection: {
           ownerId: userId,
         },
       },
+      select: { url: true },
     });
+
+    const normalizedUrl = normalizeUrlForDuplicateCheck(link.url);
+    const existingLink = candidates.some(
+      (candidate) =>
+        candidate.url &&
+        normalizeUrlForDuplicateCheck(candidate.url) === normalizedUrl
+    );
 
     if (existingLink)
       return {
