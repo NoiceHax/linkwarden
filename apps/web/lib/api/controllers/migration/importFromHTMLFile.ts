@@ -159,7 +159,7 @@ const createCollection = async (
 
   const findCollection = await prisma.collection.findFirst({
     where: {
-      parentId,
+      parentId: parentId ?? null,
       name: collectionName,
       ownerId: userId,
     },

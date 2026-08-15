@@ -232,6 +232,65 @@ describe.sequential("importFromHTMLFile integration", () => {
     expect(cakeLink?.collectionId).toBe(dessertsCollection?.id);
   });
 
+  it("keeps same-named collections separate when they sit at different levels", async () => {
+    const user = await createTestUser();
+
+    const html = `<!DOCTYPE NETSCAPE-Bookmark-file-1>
+<html>
+<body>
+<DL><p>
+<DT><H3>Work</H3>
+<DL><p>
+<DT><H3>Reading</H3>
+<DL><p>
+<DT><A HREF="https://example.com/nested">Nested</A></DT>
+</DL><p>
+</DL><p>
+<DT><H3>Reading</H3>
+<DL><p>
+<DT><A HREF="https://example.com/root">Root</A></DT>
+</DL><p>
+</DL><p>
+</body>
+</html>`;
+
+    await importFromHTMLFile(user.id, html);
+
+    const workCollection = await prisma.collection.findFirst({
+      where: { ownerId: user.id, name: "Work" },
+    });
+
+    expect(workCollection).toBeTruthy();
+
+    const readingCollections = await prisma.collection.findMany({
+      where: { ownerId: user.id, name: "Reading" },
+    });
+
+    expect(readingCollections).toHaveLength(2);
+
+    const nestedReading = readingCollections.find(
+      (collection) => collection.parentId === workCollection?.id
+    );
+
+    const rootReading = readingCollections.find(
+      (collection) => collection.parentId === null
+    );
+
+    expect(nestedReading).toBeTruthy();
+    expect(rootReading).toBeTruthy();
+
+    const nestedLink = await prisma.link.findFirst({
+      where: { url: "https://example.com/nested" },
+    });
+
+    const rootLink = await prisma.link.findFirst({
+      where: { url: "https://example.com/root" },
+    });
+
+    expect(nestedLink?.collectionId).toBe(nestedReading?.id);
+    expect(rootLink?.collectionId).toBe(rootReading?.id);
+  });
+
   it("reuses an existing Imports collection instead of creating a duplicate", async () => {
     const user = await createTestUser();
 
