@@ -60,6 +60,10 @@ export default function NewCollectionModal({ onClose, parent }: Props) {
     });
   };
 
+  const submitOnEnter = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === "Enter" && !e.nativeEvent.isComposing) submit();
+  };
+
   const inputRef = useRef<HTMLInputElement>(null);
 
   useLayoutEffect(() => {
@@ -116,6 +120,7 @@ export default function NewCollectionModal({ onClose, parent }: Props) {
                 onChange={(e) =>
                   setCollection({ ...collection, name: e.target.value })
                 }
+                onKeyDown={submitOnEnter}
               />
             </div>
           </div>

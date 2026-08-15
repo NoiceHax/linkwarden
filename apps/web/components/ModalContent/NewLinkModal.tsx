@@ -41,6 +41,7 @@ export default function NewLinkModal({ onClose }: Props) {
 
   const inputRef = useRef<HTMLInputElement>(null);
   const [link, setLink] = useState<PostLinkSchemaType>(initial);
+  const [submitLoader, setSubmitLoader] = useState(false);
   const [optionsExpanded, setOptionsExpanded] = useState(false);
   const router = useRouter();
   const { data: collections = [] } = useCollections();
@@ -86,6 +87,8 @@ export default function NewLinkModal({ onClose }: Props) {
   }, []);
 
   const submit = async () => {
+    if (submitLoader) return;
+
     const dataValidation = PostLinkSchema.safeParse(link);
 
     if (!dataValidation.success)
@@ -95,8 +98,14 @@ export default function NewLinkModal({ onClose }: Props) {
         } [${dataValidation.error.issues[0].path.join(", ")}]`
       );
 
+    setSubmitLoader(true);
+
     addLink.mutateAsync(link);
     onClose();
+  };
+
+  const submitOnEnter = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === "Enter" && !e.nativeEvent.isComposing) submit();
   };
 
   return (
@@ -112,6 +121,7 @@ export default function NewLinkModal({ onClose }: Props) {
             ref={inputRef}
             value={link.url || ""}
             onChange={(e) => setLink({ ...link, url: e.target.value })}
+            onKeyDown={submitOnEnter}
             placeholder={t("link_url_placeholder")}
             className="bg-base-200"
           />
@@ -136,6 +146,7 @@ export default function NewLinkModal({ onClose }: Props) {
             <TextInput
               value={link.name}
               onChange={(e) => setLink({ ...link, name: e.target.value })}
+              onKeyDown={submitOnEnter}
               placeholder={t("link_name_placeholder")}
               className="bg-base-200"
             />
